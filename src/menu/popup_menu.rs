@@ -1,3 +1,4 @@
+// Modified by ibis inc. (2026-11-09): access keys (a letter key runs or opens the item that has it; the submenu's letter is underlined).
 // Modified by ibis inc. (2026-11-04): a press outside that closes the menu is reported to popup_guard.
 // Modified by ibis inc. (2026-11-03): PopupMenuItem::element_with_selection tells an element item whether it is selected.
 // Modified by ibis inc. (2026-10-28): allow interactive palette sections without row hover backgrounds.
@@ -347,6 +348,8 @@ pub struct PopupMenu {
     /// rendered frame, and the trigger was in it when the menu was not yet.
     pub(crate) trigger_focus_handle: Option<FocusHandle>,
     selected_index: Option<usize>,
+    /// The access key of the item at the same index (lower case), and the byte range of its letter to underline in a submenu's label.
+    access_keys: Vec<Option<(char, Option<std::ops::Range<usize>>)>>,
     min_width: Option<Pixels>,
     max_width: Option<Pixels>,
     max_height: Option<Pixels>,
@@ -396,6 +399,7 @@ impl PopupMenu {
             parent_menu: None,
             menu_items: Vec::new(),
             selected_index: None,
+            access_keys: Vec::new(),
             min_width: None,
             max_width: None,
             max_height: None,
@@ -783,6 +787,48 @@ impl PopupMenu {
         self
     }
 
+    /// Give the item added last an access key (modified by ibis inc.): pressing the letter while this menu has the focus runs the item
+    /// (opens a submenu); with several items of one letter the presses go round them. `underline` is the letter's byte range in a
+    /// submenu's label (a row of `item` draws its own).
+    pub fn access_key(mut self, key: char, underline: Option<std::ops::Range<usize>>) -> Self {
+        let ix = self.menu_items.len().saturating_sub(1);
+        if self.access_keys.len() <= ix {
+            self.access_keys.resize(ix + 1, None);
+        }
+        self.access_keys[ix] = Some((key.to_ascii_lowercase(), underline));
+        self
+    }
+
+    fn access_key_down(&mut self, event: &gpui::KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let m = &event.keystroke.modifiers;
+        if m.control || m.alt || m.platform || m.function {
+            return;
+        }
+        let mut chars = event.keystroke.key.chars();
+        let (Some(c), None) = (chars.next(), chars.next()) else { return };
+        let c = c.to_ascii_lowercase();
+        let matches: Vec<usize> = self
+            .access_keys
+            .iter()
+            .enumerate()
+            .filter(|(ix, k)| matches!(k, Some((key, _)) if *key == c) && self.menu_items.get(*ix).is_some_and(|i| i.is_clickable()))
+            .map(|(ix, _)| ix)
+            .collect();
+        if matches.is_empty() {
+            return;
+        }
+        cx.stop_propagation();
+        window.prevent_default();
+        if matches.len() == 1 {
+            self.set_selected_index(matches[0], cx);
+            self.confirm(&Confirm { secondary: false }, window, cx);
+        } else {
+            let after = self.selected_index.unwrap_or(usize::MAX);
+            let next = matches.iter().copied().find(|ix| after == usize::MAX || *ix > after).unwrap_or(matches[0]);
+            self.set_selected_index(next, cx);
+        }
+    }
+
     /// Add menu item.
     pub fn item(mut self, item: impl Into<PopupMenuItem>) -> Self {
         let item: PopupMenuItem = item.into();
@@ -818,6 +864,7 @@ impl PopupMenu {
         let mut menu = std::mem::replace(self, Self::new(cx));
         menu.menu_items.clear();
         menu.selected_index = None;
+        menu.access_keys.clear();
         menu.explicit_submenu_index = None;
         menu.item_bounds.clear();
         *self = f(menu, window, cx);
@@ -1506,7 +1553,12 @@ impl PopupMenu {
                                 .gap_2()
                                 .items_center()
                                 .justify_between()
-                                .child(label.clone())
+                                .child(match self.access_keys.get(ix).and_then(|k| k.as_ref()).and_then(|(_, u)| u.clone()) {
+                                    Some(range) => gpui::StyledText::new(label.clone())
+                                        .with_highlights([(range, gpui::HighlightStyle { underline: Some(gpui::UnderlineStyle { thickness: px(1.), color: None, wavy: false }), ..Default::default() })])
+                                        .into_any_element(),
+                                    None => label.clone().into_any_element(),
+                                })
                                 .child(
                                     Icon::new(IconName::ChevronRight)
                                         .xsmall()
@@ -1618,6 +1670,7 @@ impl Render for PopupMenu {
             .on_action(cx.listener(Self::select_right))
             .on_action(cx.listener(Self::confirm))
             .on_action(cx.listener(Self::dismiss))
+            .on_key_down(cx.listener(Self::access_key_down))
             .on_mouse_down_out(cx.listener(Self::on_mouse_down_out))
             .popover_style(cx)
             .text_color(cx.theme().popover_foreground)

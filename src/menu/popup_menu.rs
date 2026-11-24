@@ -955,6 +955,19 @@ impl PopupMenu {
         None
     }
 
+    /// Whether a left or right arrow pressed now is the menu bar's and not this menu's (modified by ibis inc.): this is a top-level menu and
+    /// the selected line is no submenu and takes no arrow itself, so the arrow would bubble up to the bar, which opens the next or the
+    /// previous menu (Alt+letter opened this menu and the arrows go on along the bar, as in Windows).
+    pub fn arrow_goes_to_menu_bar(&self) -> bool {
+        if self.parent_menu.is_some() {
+            return false;
+        }
+        match self.selected_index.and_then(|ix| self.menu_items.get(ix)) {
+            Some(PopupMenuItem::Submenu { .. }) | Some(PopupMenuItem::ElementItem { on_horizontal_key: Some(_), .. }) => false,
+            _ => true,
+        }
+    }
+
     pub fn is_empty(&self) -> bool {
         self.menu_items.is_empty()
     }

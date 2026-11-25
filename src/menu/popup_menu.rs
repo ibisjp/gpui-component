@@ -973,6 +973,25 @@ impl PopupMenu {
         self.menu_items.is_empty()
     }
 
+    /// Where this menu was last painted (read-only, for tests: modified by ibis inc., 2026-11-25, ibisOffice K0074).
+    pub fn painted_bounds(&self) -> Bounds<Pixels> {
+        self.bounds
+    }
+
+    /// Where each line was last painted, and whether it opens a submenu (read-only, for tests: modified by ibis inc., 2026-11-25, ibisOffice K0074).
+    pub fn painted_rows(&self) -> Vec<(Bounds<Pixels>, bool)> {
+        self.menu_items
+            .iter()
+            .zip(self.item_bounds.iter())
+            .map(|(item, b)| (b.get(), matches!(item, PopupMenuItem::Submenu { .. })))
+            .collect()
+    }
+
+    /// The submenu that is shown now, if any (read-only, for tests: modified by ibis inc., 2026-11-25, ibisOffice K0074).
+    pub fn shown_submenu(&self) -> Option<Entity<PopupMenu>> {
+        self.active_submenu()
+    }
+
     fn clickable_menu_items(&self) -> impl Iterator<Item = (usize, &PopupMenuItem)> {
         self.menu_items
             .iter()

@@ -28,3 +28,7 @@ The modified source files carry an ibis modification notice. Original author cop
 ## Modifications by ibis inc. (2026-11-25)
 
 - `PopupMenu::arrow_goes_to_menu_bar`: a top-level menu says whether a left or right arrow is the menu bar's (no submenu or arrow-taking line is selected), so that the editor's bar can move to the next or previous menu (ibisOffice K0070).
+
+## Modifications by ibis inc. (2026-11-25)
+
+- `PopupMenu::painted_bounds`, `PopupMenu::painted_rows`, `PopupMenu::shown_submenu`: read-only accessors for ibisOffice K0074 tests (where a menu is painted, which submenu is shown).

@@ -1226,22 +1226,25 @@ impl PopupMenu {
         }
     }
 
-    /// Esc (modified by ibis inc., ibisOffice K0070): in a submenu of a menu with access keys it closes the submenu only and the focus goes back to the parent menu, as
-    /// Windows' menus do (the parent's next Esc closes it); otherwise (macOS's menus close together; a menu with no parent) it is `dismiss`.
+    /// Closes this submenu only (modified by ibis inc., ibisOffice K0074): the parent stops showing it (it shows the submenu of its selected item, so nothing is
+    /// selected in it now), stays open, and has the focus. `false` when this menu has no parent.
+    fn close_this_level(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(parent) = self.parent_menu.as_ref().and_then(|parent| parent.upgrade()) else {
+            return false;
+        };
+        parent.update(cx, |view, cx| {
+            view.explicit_submenu_index = None;
+            view.selected_index = None;
+            cx.notify();
+        });
+        self._focus_parent_menu(window, cx);
+        true
+    }
+
+    /// Esc (modified by ibis inc., ibisOffice K0070, K0074): in a submenu it closes the submenu only and the focus goes back to the parent menu (the parent's
+    /// next Esc closes it), in every menu (Windows' menus do; K0074 has macOS's the same); a menu with no parent is `dismiss`.
     fn cancel(&mut self, action: &Cancel, window: &mut Window, cx: &mut Context<Self>) {
-        // (A menu that has access keys is a Windows or Linux menu; macOS's menus close together and have none.)
-        let parent = self.parent_menu.as_ref().and_then(|parent| parent.upgrade());
-        let windows_style = !self.access_keys.is_empty() || parent.as_ref().is_some_and(|parent| !parent.read(cx).access_keys.is_empty());
-        if windows_style && parent.is_some() {
-            if let Some(parent) = parent {
-                // The parent stops showing the submenu: it shows the submenu of its selected item, so nothing is selected in it now.
-                parent.update(cx, |view, cx| {
-                    view.explicit_submenu_index = None;
-                    view.selected_index = None;
-                    cx.notify();
-                });
-            }
-            self._focus_parent_menu(window, cx);
+        if self.close_this_level(window, cx) {
             return;
         }
         self.dismiss(action, window, cx);
@@ -1286,9 +1289,9 @@ impl PopupMenu {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // Do not dismiss, if click inside the parent menu
         if let Some(parent) = self.parent_menu.as_ref() {
             if let Some(parent) = parent.upgrade() {
+                // Do not dismiss, if click inside the parent menu
                 if parent.read(cx).bounds.contains(position) {
                     return;
                 }

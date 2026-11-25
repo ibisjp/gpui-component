@@ -1,4 +1,4 @@
-// Modified by ibis inc. (2026-11-25, K0070): Esc in a submenu closes the submenu only (not on macOS).
+// Modified by ibis inc. (2026-11-25, K0070): Esc in a submenu closes the submenu only (Windows and Linux menus: those with access keys).
 // Modified by ibis inc. (2026-11-09): access keys (a letter key runs or opens the item that has it; the submenu's letter is underlined).
 // Modified by ibis inc. (2026-11-04): a press outside that closes the menu is reported to popup_guard.
 // Modified by ibis inc. (2026-11-03): PopupMenuItem::element_with_selection tells an element item whether it is selected.
@@ -1207,11 +1207,14 @@ impl PopupMenu {
         }
     }
 
-    /// Esc (modified by ibis inc., ibisOffice K0070): in a submenu it closes the submenu only and the focus goes back to the parent menu, as Windows' menus do (the
-    /// parent's next Esc closes it); on macOS, whose menus close together, and in a menu with no parent it is `dismiss`.
+    /// Esc (modified by ibis inc., ibisOffice K0070): in a submenu of a menu with access keys it closes the submenu only and the focus goes back to the parent menu, as
+    /// Windows' menus do (the parent's next Esc closes it); otherwise (macOS's menus close together; a menu with no parent) it is `dismiss`.
     fn cancel(&mut self, action: &Cancel, window: &mut Window, cx: &mut Context<Self>) {
-        if !cfg!(target_os = "macos") && self.parent_menu.is_some() {
-            if let Some(parent) = self.parent_menu.as_ref().and_then(|parent| parent.upgrade()) {
+        // (A menu that has access keys is a Windows or Linux menu; macOS's menus close together and have none.)
+        let parent = self.parent_menu.as_ref().and_then(|parent| parent.upgrade());
+        let windows_style = !self.access_keys.is_empty() || parent.as_ref().is_some_and(|parent| !parent.read(cx).access_keys.is_empty());
+        if windows_style && parent.is_some() {
+            if let Some(parent) = parent {
                 // The parent stops showing the submenu: it shows the submenu of its selected item, so nothing is selected in it now.
                 parent.update(cx, |view, cx| {
                     view.explicit_submenu_index = None;

@@ -28,6 +28,18 @@ thread_local! {
     static BEGUN: Cell<Option<(u64, bool)>> = const { Cell::new(None) };
     static RELEASE: Cell<bool> = const { Cell::new(false) };
     static CHAIN: Cell<bool> = const { Cell::new(false) };
+    static TOUCH_OUTSIDE: Cell<bool> = const { Cell::new(false) };
+}
+
+/// A finger has gone down outside a submenu laid over its parent, and that submenu has closed (ibis inc., ibisOffice K0074): the press that follows the
+/// touch is swallowed as if the press had closed it (the finger's own hover would otherwise have closed it, and the press would have gone to what was under it).
+pub fn note_touch_outside() {
+    TOUCH_OUTSIDE.with(|t| t.set(true));
+}
+
+/// The touch is over: a press that did not come (a scroll, a long press) leaves nothing for the next one.
+pub fn clear_touch_outside() {
+    TOUCH_OUTSIDE.with(|t| t.set(false));
 }
 
 /// A popup has just been closed by a press outside of it.
@@ -45,6 +57,7 @@ fn end_press(cx: &App, click_count: usize) -> bool {
     let closed = BEGUN.with(Cell::take).is_some_and(|(count, deferred)| {
         count != DISMISSED.with(Cell::get) || (deferred && !crate::global_state::GlobalState::is_in_deferred_context(cx))
     });
+    let closed = TOUCH_OUTSIDE.with(Cell::take) || closed;
     let second = click_count > 1 && CHAIN.with(Cell::get);
     CHAIN.with(|c| c.set(closed));
     let swallowed = closed || second;

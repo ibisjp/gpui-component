@@ -1317,6 +1317,19 @@ impl PopupMenu {
         self.dismiss(&Cancel, window, cx);
     }
 
+    /// A finger goes down (ibis inc., ibisOffice K0074) on the parent's lines, outside the front one of submenus laid over it: that submenu closes at once, and the press that
+    /// follows goes to nothing (as `handle_dismiss` does for the mouse). Without this the finger's own hover on the parent's line would close it first, and the
+    /// press would reach the line.
+    fn on_touch_started(&mut self, position: &Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(parent) = self.parent_menu.as_ref().and_then(|parent| parent.upgrade()) else {
+            return;
+        };
+        if self.active_submenu().is_none() && !self.bounds.contains(position) && parent.read(cx).bounds.contains(position) && parent.read(cx).bounds.intersects(&self.bounds) {
+            crate::popup_guard::note_touch_outside();
+            self.close_this_level(window, cx);
+        }
+    }
+
     fn on_mouse_down_out(
         &mut self,
         e: &MouseDownEvent,
@@ -1736,6 +1749,32 @@ impl Render for PopupMenu {
             .on_action(cx.listener(Self::cancel))
             .on_key_down(cx.listener(Self::access_key_down))
             .on_mouse_down_out(cx.listener(Self::on_mouse_down_out))
+            .child({
+                let menu = cx.entity().downgrade();
+                gpui::canvas(
+                    |_, _, _| (),
+                    move |_, _, window, _| {
+                        let menu = menu.clone();
+                        window.on_mouse_event(move |event: &gpui::TouchSessionEvent, phase, window, cx| {
+                            if phase != gpui::DispatchPhase::Capture {
+                                return;
+                            }
+                            match event.phase {
+                                gpui::TouchPhase::Started => {
+                                    let position = event.position;
+                                    menu.update(cx, |this, cx| this.on_touch_started(&position, window, cx)).ok();
+                                }
+                                gpui::TouchPhase::Ended | gpui::TouchPhase::Cancelled => {
+                                    window.defer(cx, |_, _| crate::popup_guard::clear_touch_outside());
+                                }
+                                _ => {}
+                            }
+                        });
+                    },
+                )
+                .absolute()
+                .size_0()
+            })
             .popover_style(cx)
             .text_color(cx.theme().popover_foreground)
             .relative()

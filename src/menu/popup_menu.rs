@@ -1,3 +1,4 @@
+// Modified by ibis inc. (2026-11-25, K0070): Esc in a submenu closes the submenu only (not on macOS).
 // Modified by ibis inc. (2026-11-09): access keys (a letter key runs or opens the item that has it; the submenu's letter is underlined).
 // Modified by ibis inc. (2026-11-04): a press outside that closes the menu is reported to popup_guard.
 // Modified by ibis inc. (2026-11-03): PopupMenuItem::element_with_selection tells an element item whether it is selected.
@@ -1206,6 +1207,24 @@ impl PopupMenu {
         }
     }
 
+    /// Esc (modified by ibis inc., ibisOffice K0070): in a submenu it closes the submenu only and the focus goes back to the parent menu, as Windows' menus do (the
+    /// parent's next Esc closes it); on macOS, whose menus close together, and in a menu with no parent it is `dismiss`.
+    fn cancel(&mut self, action: &Cancel, window: &mut Window, cx: &mut Context<Self>) {
+        if !cfg!(target_os = "macos") && self.parent_menu.is_some() {
+            if let Some(parent) = self.parent_menu.as_ref().and_then(|parent| parent.upgrade()) {
+                // The parent stops showing the submenu: it shows the submenu of its selected item, so nothing is selected in it now.
+                parent.update(cx, |view, cx| {
+                    view.explicit_submenu_index = None;
+                    view.selected_index = None;
+                    cx.notify();
+                });
+            }
+            self._focus_parent_menu(window, cx);
+            return;
+        }
+        self.dismiss(action, window, cx);
+    }
+
     /// Dismiss the menu and the entire parent chain.
     ///
     /// The submenu is closed together with its parent, same as macOS menus.
@@ -1682,7 +1701,7 @@ impl Render for PopupMenu {
             .on_action(cx.listener(Self::select_left))
             .on_action(cx.listener(Self::select_right))
             .on_action(cx.listener(Self::confirm))
-            .on_action(cx.listener(Self::dismiss))
+            .on_action(cx.listener(Self::cancel))
             .on_key_down(cx.listener(Self::access_key_down))
             .on_mouse_down_out(cx.listener(Self::on_mouse_down_out))
             .popover_style(cx)

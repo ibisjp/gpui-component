@@ -32,3 +32,8 @@ The modified source files carry an ibis modification notice. Original author cop
 ## Modifications by ibis inc. (2026-11-25)
 
 - `PopupMenu::painted_bounds`, `PopupMenu::painted_rows`, `PopupMenu::shown_submenu`: read-only accessors for ibisOffice K0074 tests (where a menu is painted, which submenu is shown).
+
+## Modifications by ibis inc. (2026-11-25, K0074)
+
+- `PopupMenu::cancel`: Esc closes one level in every submenu, not only in a menu with access keys.
+- `PopupMenu::handle_dismiss`: when a submenu is laid over its parent, a press outside the front menu closes that one level only and is given to nothing; when they do not overlap, the press closes the chain as before.

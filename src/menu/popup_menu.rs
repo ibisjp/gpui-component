@@ -1291,6 +1291,13 @@ impl PopupMenu {
     ) {
         if let Some(parent) = self.parent_menu.as_ref() {
             if let Some(parent) = parent.upgrade() {
+                // A submenu laid over its parent (the window has no room beside it; modified by ibis inc., ibisOffice K0074): a press outside the front menu
+                // closes that one level only and goes to nothing, wherever it is (on the parent's lines, or on the page).
+                if self.active_submenu().is_none() && parent.read(cx).bounds.intersects(&self.bounds) {
+                    crate::popup_guard::note_outside_dismiss();
+                    self.close_this_level(window, cx);
+                    return;
+                }
                 // Do not dismiss, if click inside the parent menu
                 if parent.read(cx).bounds.contains(position) {
                     return;

@@ -363,6 +363,10 @@ pub struct PopupMenu {
     scrollable: bool,
     external_link_icon: bool,
     scroll_handle: ScrollHandle,
+    /// Whether a `scrollable` menu draws gpui-component's own scroll bar (modified by ibis inc., ibisOffice K0078: the app draws its own).
+    show_scrollbar: bool,
+    /// An element laid over the menu (not scrolled with its lines): the app's arrows and scroll bar (modified by ibis inc., ibisOffice K0078).
+    overlay: Option<Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>>,
     // This will update on render
     submenu_anchor: (Anchor, Pixels),
     submenu_placement: SubmenuPlacement,
@@ -408,6 +412,8 @@ impl PopupMenu {
             bounds: Bounds::default(),
             scrollable: false,
             scroll_handle: ScrollHandle::default(),
+            show_scrollbar: true,
+            overlay: None,
             external_link_icon: true,
             size: Size::default(),
             submenu_anchor: (Anchor::TopLeft, Pixels::ZERO),
@@ -511,6 +517,23 @@ impl PopupMenu {
     pub fn scrollable(mut self, scrollable: bool) -> Self {
         self.scrollable = scrollable;
         self
+    }
+
+    /// Whether a `scrollable` menu draws its own scroll bar (default yes; modified by ibis inc., ibisOffice K0078).
+    pub fn show_scrollbar(mut self, show: bool) -> Self {
+        self.show_scrollbar = show;
+        self
+    }
+
+    /// Lay an element over the menu, drawn after its lines and not scrolled with them (modified by ibis inc., ibisOffice K0078).
+    pub fn overlay(mut self, build: impl Fn(&mut Window, &mut App) -> AnyElement + 'static) -> Self {
+        self.overlay = Some(Rc::new(build));
+        self
+    }
+
+    /// The scroll handle of a `scrollable` menu's lines (modified by ibis inc., ibisOffice K0078).
+    pub fn scroll_handle(&self) -> ScrollHandle {
+        self.scroll_handle.clone()
     }
 
     /// Set the side to show check icon, default is `Side::Left`.
@@ -1804,9 +1827,10 @@ impl Render for PopupMenu {
                     )
                     .on_prepaint(move |bounds, _, cx| view.update(cx, |r, _| r.bounds = bounds)),
             )
-            .when(self.scrollable, |this| {
+            .when(self.scrollable && self.show_scrollbar, |this| {
                 this.vertical_scrollbar(&self.scroll_handle)
             })
+            .children(self.overlay.clone().map(|build| build(window, cx)))
     }
 }
 

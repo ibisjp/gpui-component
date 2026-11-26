@@ -20,61 +20,71 @@
 //!
 //! A press inside a popup closes nothing, so it is not touched. Hover-only popups (tooltips, hover cards) and modeless
 //! dialogs close by other means and never reach this.
-use gpui::{App, DispatchPhase, IntoElement, MouseDownEvent, MouseUpEvent, Styled as _, canvas, deferred};
-use std::cell::Cell;
+use gpui::{App, DispatchPhase, IntoElement, MouseDownEvent, MouseUpEvent, Styled as _, Window, canvas, deferred};
 
-thread_local! {
-    static DISMISSED: Cell<u64> = const { Cell::new(0) };
-    static BEGUN: Cell<Option<(u64, bool)>> = const { Cell::new(None) };
-    static RELEASE: Cell<bool> = const { Cell::new(false) };
-    static CHAIN: Cell<bool> = const { Cell::new(false) };
-    static TOUCH_OUTSIDE: Cell<bool> = const { Cell::new(false) };
+/// What the guard knows of one window, kept in the window itself (`Window::window_data`; modified by ibis inc., ibisOffice K0073 follow-up: it was a `thread_local!`
+/// that every window of the app shares, so a press in one window could be swallowed because of a popup of another; the window's data goes with the window).
+#[derive(Default)]
+struct WindowGuard {
+    dismissed: u64,
+    begun: Option<(u64, bool)>,
+    release: bool,
+    chain: bool,
+    touch_outside: bool,
+}
+
+fn with_guard<R>(window: &mut Window, f: impl FnOnce(&mut WindowGuard) -> R) -> R {
+    f(window.window_data::<WindowGuard>())
 }
 
 /// A finger has gone down outside a submenu laid over its parent, and that submenu has closed (ibis inc., ibisOffice K0074): the press that follows the
 /// touch is swallowed as if the press had closed it (the finger's own hover would otherwise have closed it, and the press would have gone to what was under it).
-pub fn note_touch_outside() {
-    TOUCH_OUTSIDE.with(|t| t.set(true));
+pub fn note_touch_outside(window: &mut Window) {
+    with_guard(window, |g| g.touch_outside = true);
 }
 
 /// The touch is over: a press that did not come (a scroll, a long press) leaves nothing for the next one.
-pub fn clear_touch_outside() {
-    TOUCH_OUTSIDE.with(|t| t.set(false));
+pub fn clear_touch_outside(window: &mut Window) {
+    with_guard(window, |g| g.touch_outside = false);
 }
 
 /// A popup has just been closed by a press outside of it.
-pub fn note_outside_dismiss() {
-    DISMISSED.with(|d| d.set(d.get().wrapping_add(1)));
+pub fn note_outside_dismiss(window: &mut Window) {
+    with_guard(window, |g| g.dismissed = g.dismissed.wrapping_add(1));
 }
 
 /// The root's capture-phase mouse down, before any popup has seen it.
-fn begin_press(cx: &App) {
-    BEGUN.with(|b| b.set(Some((DISMISSED.with(Cell::get), crate::global_state::GlobalState::is_in_deferred_context(cx)))));
+fn begin_press(window: &mut Window, cx: &App) {
+    let deferred = crate::global_state::GlobalState::is_in_deferred_context(cx);
+    with_guard(window, |g| g.begun = Some((g.dismissed, deferred)));
 }
 
 /// The catcher's capture-phase mouse down, after every popup has seen it. `true`: the press closed a popup and must go no further.
-fn end_press(cx: &App, click_count: usize) -> bool {
-    let closed = BEGUN.with(Cell::take).is_some_and(|(count, deferred)| {
-        count != DISMISSED.with(Cell::get) || (deferred && !crate::global_state::GlobalState::is_in_deferred_context(cx))
-    });
-    let closed = TOUCH_OUTSIDE.with(Cell::take) || closed;
-    let second = click_count > 1 && CHAIN.with(Cell::get);
-    CHAIN.with(|c| c.set(closed));
-    let swallowed = closed || second;
-    if swallowed { RELEASE.with(|r| r.set(true)); }
-    swallowed
+fn end_press(window: &mut Window, cx: &App, click_count: usize) -> bool {
+    let in_deferred = crate::global_state::GlobalState::is_in_deferred_context(cx);
+    with_guard(window, |g| {
+        let closed = g.begun.take().is_some_and(|(count, deferred)| count != g.dismissed || (deferred && !in_deferred));
+        let closed = std::mem::take(&mut g.touch_outside) || closed;
+        let second = click_count > 1 && g.chain;
+        g.chain = closed;
+        let swallowed = closed || second;
+        if swallowed {
+            g.release = true;
+        }
+        swallowed
+    })
 }
 
 /// The catcher's capture-phase mouse up: `true` when the press it ends was swallowed.
-fn swallow_release() -> bool {
-    RELEASE.with(Cell::take)
+fn swallow_release(window: &mut Window) -> bool {
+    with_guard(window, |g| std::mem::take(&mut g.release))
 }
 
 /// The first half, painted before every popup (a child of the window's root): notes how things stand at each mouse down.
 pub fn begin() -> impl IntoElement {
     canvas(|_, _, _| (), |_, _, window, _| {
-        window.on_mouse_event(|_: &MouseDownEvent, phase, _, cx| {
-            if phase == DispatchPhase::Capture { begin_press(cx); }
+        window.on_mouse_event(|_: &MouseDownEvent, phase, window, cx| {
+            if phase == DispatchPhase::Capture { begin_press(window, cx); }
         });
     }).absolute().inset_0()
 }
@@ -83,11 +93,11 @@ pub fn begin() -> impl IntoElement {
 /// press that closed a popup, and its release, go no further.
 pub fn catcher() -> impl IntoElement {
     deferred(canvas(|_, _, _| (), |_, _, window, _| {
-        window.on_mouse_event(|event: &MouseDownEvent, phase, _, cx| {
-            if phase == DispatchPhase::Capture && end_press(cx, event.click_count) { cx.stop_propagation(); }
+        window.on_mouse_event(|event: &MouseDownEvent, phase, window, cx| {
+            if phase == DispatchPhase::Capture && end_press(window, cx, event.click_count) { cx.stop_propagation(); }
         });
-        window.on_mouse_event(|_: &MouseUpEvent, phase, _, cx| {
-            if phase == DispatchPhase::Capture && swallow_release() { cx.stop_propagation(); }
+        window.on_mouse_event(|_: &MouseUpEvent, phase, window, cx| {
+            if phase == DispatchPhase::Capture && swallow_release(window) { cx.stop_propagation(); }
         });
     }).absolute().inset_0()).with_priority(usize::MAX)
 }

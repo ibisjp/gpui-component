@@ -1294,7 +1294,7 @@ impl PopupMenu {
                 // A submenu laid over its parent (the window has no room beside it; modified by ibis inc., ibisOffice K0074): a press outside the front menu
                 // closes that one level only and goes to nothing, wherever it is (on the parent's lines, or on the page).
                 if self.active_submenu().is_none() && parent.read(cx).bounds.intersects(&self.bounds) {
-                    crate::popup_guard::note_outside_dismiss();
+                    crate::popup_guard::note_outside_dismiss(window);
                     self.close_this_level(window, cx);
                     return;
                 }
@@ -1313,7 +1313,7 @@ impl PopupMenu {
             return;
         }
 
-        crate::popup_guard::note_outside_dismiss();
+        crate::popup_guard::note_outside_dismiss(window);
         self.dismiss(&Cancel, window, cx);
     }
 
@@ -1325,7 +1325,7 @@ impl PopupMenu {
             return;
         };
         if self.active_submenu().is_none() && !self.bounds.contains(position) && parent.read(cx).bounds.contains(position) && parent.read(cx).bounds.intersects(&self.bounds) {
-            crate::popup_guard::note_touch_outside();
+            crate::popup_guard::note_touch_outside(window);
             self.close_this_level(window, cx);
         }
     }
@@ -1765,7 +1765,7 @@ impl Render for PopupMenu {
                                     menu.update(cx, |this, cx| this.on_touch_started(&position, window, cx)).ok();
                                 }
                                 gpui::TouchPhase::Ended | gpui::TouchPhase::Cancelled => {
-                                    window.defer(cx, |_, _| crate::popup_guard::clear_touch_outside());
+                                    window.defer(cx, |window, _| crate::popup_guard::clear_touch_outside(window));
                                 }
                                 _ => {}
                             }

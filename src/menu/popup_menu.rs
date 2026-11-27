@@ -371,6 +371,9 @@ pub struct PopupMenu {
     submenu_anchor: (Anchor, Pixels),
     submenu_placement: SubmenuPlacement,
     explicit_submenu_index: Option<usize>,
+    /// This menu was dismissed by Esc (the `Cancel` action of a menu with no parent), not by a click, an item or its parent (modified by ibis inc., ibisOffice K0070): the app reads it
+    /// when the `DismissEvent` comes, to know why the menu closed.
+    dismissed_by_cancel: bool,
     item_bounds: Vec<Rc<Cell<Bounds<Pixels>>>>,
 
     /// Paint priority for this menu layer. The top-level menu starts at 1 and
@@ -419,6 +422,7 @@ impl PopupMenu {
             submenu_anchor: (Anchor::TopLeft, Pixels::ZERO),
             submenu_placement: SubmenuPlacement::default(),
             explicit_submenu_index: None,
+            dismissed_by_cancel: false,
             item_bounds: Vec::new(),
             priority: gpui_base::POPUP_PRIORITY,
             _subscriptions: vec![],
@@ -996,6 +1000,11 @@ impl PopupMenu {
         self.menu_items.is_empty()
     }
 
+    /// Whether the menu was dismissed by Esc (modified by ibis inc., ibisOffice K0070): read in the `DismissEvent`'s handler, where a click away, an item and the parent's dismissal say no.
+    pub fn dismissed_by_cancel(&self) -> bool {
+        self.dismissed_by_cancel
+    }
+
     /// Where this menu was last painted (read-only, for tests: modified by ibis inc., 2026-11-25, ibisOffice K0074).
     pub fn painted_bounds(&self) -> Bounds<Pixels> {
         self.bounds
@@ -1270,6 +1279,7 @@ impl PopupMenu {
         if self.close_this_level(window, cx) {
             return;
         }
+        self.dismissed_by_cancel = true;
         self.dismiss(action, window, cx);
     }
 

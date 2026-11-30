@@ -1032,6 +1032,17 @@ impl PopupMenu {
             .collect()
     }
 
+    /// Closes the submenu that is shown, if any: the line that opened it is no longer the selected one (modified by ibis inc., 2026-11-30, ibisOffice K0133 item 12: Android's Back).
+    pub fn close_submenu(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.active_submenu().is_some() {
+            self.selected_index = None;
+            self.explicit_submenu_index = None;
+            cx.notify();
+            return true;
+        }
+        false
+    }
+
     /// The submenu that is shown now, if any (read-only, for tests: modified by ibis inc., 2026-11-25, ibisOffice K0074).
     pub fn shown_submenu(&self) -> Option<Entity<PopupMenu>> {
         self.active_submenu()

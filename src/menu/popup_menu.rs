@@ -1,3 +1,4 @@
+// Modified by ibis inc. (2026-11-30, K0133): the height of a menu's lines can be set by the application (set_item_height_provider).
 // Modified by ibis inc. (2026-11-25, K0070): Esc in a submenu closes the submenu only (Windows and Linux menus: those with access keys).
 // Modified by ibis inc. (2026-11-09): access keys (a letter key runs or opens the item that has it; the submenu's letter is underlined).
 // Modified by ibis inc. (2026-11-04): a press outside that closes the menu is reported to popup_guard.
@@ -332,6 +333,18 @@ impl PopupMenuItem {
             PopupMenuItem::Separator | PopupMenuItem::ElementItem { .. } => None,
         }
     }
+}
+
+/// How tall a line of a menu is, when the application says (modified by ibis inc., 2026-11-30, ibisOffice K0133: a finger's size with fingers). Asked at every frame.
+static ITEM_HEIGHT_PROVIDER: std::sync::OnceLock<fn() -> Option<f32>> = std::sync::OnceLock::new();
+
+/// Sets the provider of the height of a menu's lines (once; later calls are ignored). Modified by ibis inc., 2026-11-30, ibisOffice K0133.
+pub fn set_item_height_provider(provider: fn() -> Option<f32>) {
+    let _ = ITEM_HEIGHT_PROVIDER.set(provider);
+}
+
+fn item_height_now() -> Option<f32> {
+    ITEM_HEIGHT_PROVIDER.get().and_then(|f| f())
 }
 
 pub struct PopupMenu {
@@ -1503,7 +1516,7 @@ impl PopupMenu {
 
         let (item_height, radius) = match self.size {
             Size::Small => (px(20.), options.radius.half()),
-            _ => (px(26.), options.radius),
+            _ => (item_height_now().map(px).unwrap_or(px(26.)), options.radius),
         };
 
         let this = MenuItemElement::new(ix, &group_name)

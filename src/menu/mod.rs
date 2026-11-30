@@ -11,7 +11,7 @@ mod submenu_placement;
 pub use app_menu_bar::AppMenuBar;
 pub use context_menu::{ContextMenu, ContextMenuExt, ContextMenuState};
 pub use dropdown_menu::DropdownMenu;
-pub use popup_menu::{PopupMenu, PopupMenuItem};
+pub use popup_menu::{PopupMenu, PopupMenuItem, set_item_height_provider};
 
 pub(crate) fn init(cx: &mut App) {
     app_menu_bar::init(cx);

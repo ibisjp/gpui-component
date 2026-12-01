@@ -119,7 +119,7 @@ pub struct Input {
     suffix: Option<AnyElement>,
     height: Option<DefiniteLength>,
     /// ibis inc.: the height of a single-line input (instead of the size's: `Size::Small` is 24); multi-line inputs keep `height`.
-    single_line_height: Option<Pixels>,
+    single_line_height: Option<gpui::Pixels>,
     appearance: bool,
     cleanable: bool,
     mask_toggle: bool,
@@ -265,7 +265,7 @@ impl Input {
     }
 
     /// ibis inc.: set the height of a single-line input, in place of the one its size gives.
-    pub fn single_line_height(mut self, height: impl Into<Pixels>) -> Self {
+    pub fn single_line_height(mut self, height: impl Into<gpui::Pixels>) -> Self {
         self.single_line_height = Some(height.into());
         self
     }

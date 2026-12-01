@@ -38,3 +38,7 @@ The modified source files carry an ibis modification notice. Original author cop
 - `PopupMenu::cancel`: Esc closes one level in every submenu, not only in a menu with access keys.
 - `PopupMenu::handle_dismiss`: when a submenu is laid over its parent, a press outside the front menu closes that one level only and is given to nothing; when they do not overlap, the press closes the chain as before.
 - `PopupMenu::on_touch_started`, `popup_guard::note_touch_outside`: a finger that goes down on the parent's lines outside an overlapping front submenu closes that submenu at once and the press that follows goes to nothing (the finger's own hover would otherwise close it first and the press would reach the line).
+
+## Modifications by ibis inc. (2026-12-02)
+
+- `Input::single_line_height`: the height of a single-line input in place of its size's (ibisOffice K0148 item 1: 36 with fingers).

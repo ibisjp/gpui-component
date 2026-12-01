@@ -1,3 +1,4 @@
+// Modified by ibis inc. (2026-12-02, ibisOffice K0148 item 1): `Input::single_line_height`, the height of a single-line input in place of its size's.
 // Modified by ibis inc. (2026-10-28): report rendered input semantics to scoped form observers.
 use std::rc::Rc;
 
@@ -117,6 +118,8 @@ pub struct Input {
     prefix: Option<AnyElement>,
     suffix: Option<AnyElement>,
     height: Option<DefiniteLength>,
+    /// ibis inc.: the height of a single-line input (instead of the size's: `Size::Small` is 24); multi-line inputs keep `height`.
+    single_line_height: Option<Pixels>,
     appearance: bool,
     cleanable: bool,
     mask_toggle: bool,
@@ -199,6 +202,7 @@ impl Input {
             prefix: None,
             suffix: None,
             height: None,
+            single_line_height: None,
             appearance: true,
             cleanable: false,
             mask_toggle: false,
@@ -257,6 +261,12 @@ impl Input {
     /// Set height of the input (Multi-line only).
     pub fn h(mut self, height: impl Into<DefiniteLength>) -> Self {
         self.height = Some(height.into());
+        self
+    }
+
+    /// ibis inc.: set the height of a single-line input, in place of the one its size gives.
+    pub fn single_line_height(mut self, height: impl Into<Pixels>) -> Self {
+        self.single_line_height = Some(height.into());
         self
     }
 
@@ -707,6 +717,7 @@ impl RenderOnce for Input {
                 this.input_px(self.size).input_py(self.size)
             })
             .input_h(self.size)
+            .when(!is_multi_line, |this| this.when_some(self.single_line_height, |this, height| this.h(height)))
             .input_text_size(self.size)
             .items_center()
             .when(presentation.is_multi_line(), |this| {

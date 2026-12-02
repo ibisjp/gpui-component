@@ -1,3 +1,4 @@
+// Modified by ibis inc. (2026-12-02, ibisOffice K0148 B2-08-07): a finger's touch-down on a line that can be chosen makes it the selected one (its hover colour) until the finger lifts.
 // Modified by ibis inc. (2026-11-30, K0133): the height of a menu's lines can be set by the application (set_item_height_provider).
 // Modified by ibis inc. (2026-11-25, K0070): Esc in a submenu closes the submenu only (Windows and Linux menus: those with access keys).
 // Modified by ibis inc. (2026-11-09): access keys (a letter key runs or opens the item that has it; the submenu's letter is underlined).
@@ -362,6 +363,8 @@ pub struct PopupMenu {
     /// rendered frame, and the trigger was in it when the menu was not yet.
     pub(crate) trigger_focus_handle: Option<FocusHandle>,
     selected_index: Option<usize>,
+    /// The line that a finger's touch-down made the selected one (modified by ibis inc., 2026-12-02, ibisOffice K0148 B2-08-07): the window does not tell a finger's hover, so the line shows it by being selected.
+    touch_selected: Option<usize>,
     /// The access key of the item at the same index (lower case), and the byte range of its letter to underline in a submenu's label.
     access_keys: Vec<Option<(char, Option<std::ops::Range<usize>>)>>,
     min_width: Option<Pixels>,
@@ -420,6 +423,7 @@ impl PopupMenu {
             parent_menu: None,
             menu_items: Vec::new(),
             selected_index: None,
+            touch_selected: None,
             access_keys: Vec::new(),
             min_width: None,
             max_width: None,
@@ -1387,6 +1391,27 @@ impl PopupMenu {
         }
     }
 
+    /// A finger goes down on a line that can be chosen (not one that opens a submenu: that is the mouse's hover too): the line shows its hover colour, as a button does (modified by ibis
+    /// inc., 2026-12-02, ibisOffice K0148 B2-08-07).
+    fn press_line_at(&mut self, position: &Point<Pixels>, cx: &mut Context<Self>) {
+        let hit = self.menu_items.iter().zip(self.item_bounds.iter()).position(|(item, b)| item.is_clickable() && !matches!(item, PopupMenuItem::Submenu { .. }) && b.get().contains(position));
+        if let Some(ix) = hit {
+            self.touch_selected = Some(ix);
+            self.selected_index = Some(ix);
+            cx.notify();
+        }
+    }
+
+    /// The finger lifts or the touch is cancelled: the line it made the selected one is not selected any more.
+    fn release_touched_line(&mut self, cx: &mut Context<Self>) {
+        if let Some(ix) = self.touch_selected.take() {
+            if self.selected_index == Some(ix) {
+                self.selected_index = None;
+            }
+            cx.notify();
+        }
+    }
+
     fn on_mouse_down_out(
         &mut self,
         e: &MouseDownEvent,
@@ -1819,9 +1844,14 @@ impl Render for PopupMenu {
                             match event.phase {
                                 gpui::TouchPhase::Started => {
                                     let position = event.position;
-                                    menu.update(cx, |this, cx| this.on_touch_started(&position, window, cx)).ok();
+                                    menu.update(cx, |this, cx| {
+                                        this.on_touch_started(&position, window, cx);
+                                        this.press_line_at(&position, cx);
+                                    })
+                                    .ok();
                                 }
                                 gpui::TouchPhase::Ended | gpui::TouchPhase::Cancelled => {
+                                    menu.update(cx, |this, cx| this.release_touched_line(cx)).ok();
                                     window.defer(cx, |window, _| crate::popup_guard::clear_touch_outside(window));
                                 }
                                 _ => {}

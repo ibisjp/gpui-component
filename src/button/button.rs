@@ -781,6 +781,13 @@ impl RenderOnce for Button {
         // `Ghost`, `Link` and `Text` are transparent, so an alpha on their
         // background changes nothing.
         .when(loading && !disabled, |this| this.opacity(0.8))
+        // (ibis inc., ibisOffice K0153 item 3: a finger held on a button for 500 ms enters as a right click at the spot, and the focus that div.rs gives to what a mouse down of any button hits gave the button the
+        // focus ring a half second after its pressed colour. Only the left button's mouse down prevented it. A button is not focused by the pointer.)
+        .when(!disabled, |this| {
+            this.on_mouse_down(MouseButton::Right, |_, window, _| {
+                window.prevent_default();
+            })
+        })
         .when(!disabled, |this| {
             this.on_mouse_down(MouseButton::Left, move |_, window, cx| {
                 if loading {

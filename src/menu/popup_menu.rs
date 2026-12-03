@@ -1563,6 +1563,7 @@ impl PopupMenu {
             .rounded(radius)
             .items_center()
             .selected(selected)
+            .pressed(self.touch_selected == Some(ix))
             .hoverable(!matches!(item, PopupMenuItem::ElementItem { hoverable: false, .. }))
             .on_hover(cx.listener(move |this, hovered, _, cx| {
                 if *hovered {

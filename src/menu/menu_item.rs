@@ -16,6 +16,8 @@ pub(crate) struct MenuItemElement {
     style: StyleRefinement,
     disabled: bool,
     selected: bool,
+    /// A finger is down on the line (ibisOffice K0153 item 3): its active colour.
+    pressed: bool,
     hoverable: bool,
     on_click: Option<Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>>,
     on_hover: Option<Box<dyn Fn(&bool, &mut Window, &mut App) + 'static>>,
@@ -33,6 +35,7 @@ impl MenuItemElement {
             style: StyleRefinement::default(),
             disabled: false,
             selected: false,
+            pressed: false,
             hoverable: true,
             on_click: None,
             on_hover: None,
@@ -45,6 +48,12 @@ impl MenuItemElement {
     /// Set ListItem as the selected item style.
     pub(crate) fn selected(mut self, selected: bool) -> Self {
         self.selected = selected;
+        self
+    }
+
+    /// A finger is down on the line: it has the active colour (the one a pressed button has), not the hover one.
+    pub(crate) fn pressed(mut self, pressed: bool) -> Self {
+        self.pressed = pressed;
         self
     }
 
@@ -124,6 +133,10 @@ impl RenderOnce for MenuItemElement {
                 })
                 .when(self.selected, |this| {
                     this.bg(cx.theme().tokens.accent)
+                        .text_color(cx.theme().accent_foreground)
+                })
+                .when(self.pressed, |this| {
+                    this.bg(cx.theme().tokens.button_active)
                         .text_color(cx.theme().accent_foreground)
                 })
             })

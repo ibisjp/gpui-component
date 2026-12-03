@@ -62,7 +62,7 @@ fn begin_press(window: &mut Window, cx: &App) {
 /// The catcher's capture-phase mouse down, after every popup has seen it. `true`: the press closed a popup and must go no further.
 fn end_press(window: &mut Window, cx: &App, click_count: usize) -> bool {
     let in_deferred = crate::global_state::GlobalState::is_in_deferred_context(cx);
-    with_guard(window, |g| {
+    let swallowed = with_guard(window, |g| {
         let closed = g.begun.take().is_some_and(|(count, deferred)| count != g.dismissed || (deferred && !in_deferred));
         let closed = std::mem::take(&mut g.touch_outside) || closed;
         let second = click_count > 1 && g.chain;
@@ -72,7 +72,10 @@ fn end_press(window: &mut Window, cx: &App, click_count: usize) -> bool {
             g.release = true;
         }
         swallowed
-    })
+    });
+    // (The soft keyboard's check after the tap that closed a popup must not find the field the focus went back to: `Window::popup_press_swallowed`.)
+    window.set_popup_press_swallowed(swallowed);
+    swallowed
 }
 
 /// The catcher's capture-phase mouse up: `true` when the press it ends was swallowed.
